@@ -1,0 +1,9 @@
+# Bibliothèques du moteur intégré (versions figées, testées avec Python 3.14).
+# Les dépendances indirectes sont figées dans contraintes.txt ; le fichier requirements.lock
+# (avec les empreintes SHA-256) est produit par : outils\preparer-moteur.ps1 -Verrouiller
+# .xlsx : lus par openpyxl (convertir.py), sans pandas ; Magika est remplacé par un module neutre.
+markitdown[docx,pdf]==0.1.9
+openpyxl==3.1.5
+pymupdf==2.1
+pytesseract==0.3.13
+pillow==13.0.0

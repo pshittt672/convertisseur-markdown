@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Convertisseur Markdown — propositions d'icône</title>
+<style>
+  body { margin: 0; padding: 28px 36px 60px; background: #E4E7EC; font: 13px/1.45 Outfit, Roboto, system-ui, sans-serif; color: #1E2230; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .intro { color: #5a6376; margin: 0 0 22px; }
+  .prop { display: grid; grid-template-columns: 200px 1fr 1fr; gap: 18px; align-items: center; background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; min-width: 820px; }
+  .prop h2 { font-size: 14px; margin: 0 0 4px; }
+  .prop p { margin: 0; color: #5a6376; }
+  .fond { display: flex; align-items: end; gap: 22px; padding: 16px; border-radius: 10px; }
+  .clair { background: #F3F4F6; }
+  .sombre { background: #202124; }
+  .fond figure { margin: 0; text-align: center; font-size: 11px; color: #8a90a0; }
+  .fond figure svg { display: block; margin: 0 auto 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i1" viewBox="0 0 64 64">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#5B5BD6"/>
+      <path d="M19 12h18l10 10v30a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff"/>
+      <path d="M37 12v8a2 2 0 0 0 2 2h8" fill="#C9CAF5"/>
+      <g stroke="#5B5BD6" stroke-width="3.6" stroke-linecap="round">
+        <path d="M28 28l-2.6 18M36 28l-2.6 18M23 33.5h16M22 40.5h16"/>
+      </g>
+    </symbol>
+    <symbol id="i2" viewBox="0 0 64 64">
+      <path d="M15 5h24l13 13v38a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z" fill="#fff" stroke="#1E2230" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M39 5v10a3 3 0 0 0 3 3h10z" fill="#5B5BD6"/>
+      <g stroke="#5B5BD6" stroke-width="4" stroke-linecap="round">
+        <path d="M27 26l-3 22M37 26l-3 22M21 32.5h19M20 41h19"/>
+      </g>
+    </symbol>
+    <symbol id="i3" viewBox="0 0 64 64">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#1E2230"/>
+      <rect x="11" y="12" width="26" height="34" rx="3" fill="#8F90E8" transform="rotate(-9 24 29)"/>
+      <rect x="24" y="17" width="28" height="36" rx="3" fill="#fff"/>
+      <g stroke="#5B5BD6" stroke-width="3.2" stroke-linecap="round">
+        <path d="M35 26l-2.2 17M42 26l-2.2 17M30 31h15M29 38h15"/>
+      </g>
+    </symbol>
+    <symbol id="i4" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="29" fill="#5B5BD6"/>
+      <g stroke="#fff" stroke-width="5" stroke-linecap="round">
+        <path d="M27 17l-4 30M40 17l-4 30M18 26h26M16 38h26"/>
+      </g>
+      <circle cx="49" cy="15" r="8" fill="#F5A524" stroke="#5B5BD6" stroke-width="3"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h1>Quatre propositions d'icône</h1>
+<p class="intro">Chaque icône est montrée en grand (128 px ici, l'image finale fera 1024 px), puis aux tailles de la barre des tâches (32 px) et du menu Démarrer (16 px), sur fond clair et sur fond sombre.</p>
+
+<div class="prop">
+  <div><h2>1. Feuille dièse</h2><p>Une feuille blanche marquée du dièse, le signe des titres en Markdown, sur une tuile violette. La plus lisible en petit.</p></div>
+  <div class="fond clair"><figure><svg width="128" height="128"><use href="#i1"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i1"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i1"/></svg>16 px</figure></div>
+  <div class="fond sombre"><figure><svg width="128" height="128"><use href="#i1"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i1"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i1"/></svg>16 px</figure></div>
+</div>
+
+<div class="prop">
+  <div><h2>2. Page au trait</h2><p>Sans tuile : une page au contour net, coin plié et dièse violets. Plus légère, dans l'esprit des icônes de document de Windows 11.</p></div>
+  <div class="fond clair"><figure><svg width="128" height="128"><use href="#i2"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i2"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i2"/></svg>16 px</figure></div>
+  <div class="fond sombre"><figure><svg width="128" height="128"><use href="#i2"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i2"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i2"/></svg>16 px</figure></div>
+</div>
+
+<div class="prop">
+  <div><h2>3. Deux feuilles</h2><p>Le document d'origine, penché derrière, devient une page Markdown nette devant : l'idée de conversion. Tuile sombre.</p></div>
+  <div class="fond clair"><figure><svg width="128" height="128"><use href="#i3"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i3"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i3"/></svg>16 px</figure></div>
+  <div class="fond sombre"><figure><svg width="128" height="128"><use href="#i3"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i3"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i3"/></svg>16 px</figure></div>
+</div>
+
+<div class="prop">
+  <div><h2>4. Dièse et pastille</h2><p>Un dièse blanc sur un rond violet, avec une pastille ambre qui rappelle les fichiers « à revoir ». La plus graphique.</p></div>
+  <div class="fond clair"><figure><svg width="128" height="128"><use href="#i4"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i4"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i4"/></svg>16 px</figure></div>
+  <div class="fond sombre"><figure><svg width="128" height="128"><use href="#i4"/></svg>grand</figure><figure><svg width="32" height="32"><use href="#i4"/></svg>32 px</figure><figure><svg width="16" height="16"><use href="#i4"/></svg>16 px</figure></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,16 @@
+/* Polices embarquées (licence SIL Open Font 1.1 : OFL-Outfit.txt, OFL-Roboto.txt).
+   Fichiers variables : une seule police couvre toutes les graisses utilisées (400 à 600). */
+@font-face {
+  font-family: "Outfit";
+  src: url("Outfit.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("Roboto.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}

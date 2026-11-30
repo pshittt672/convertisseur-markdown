@@ -1,0 +1,14 @@
+# Dépendances et constructions
+node_modules/
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/moteur/
+__pycache__/
+*.pyc
+
+# Éditeurs et système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

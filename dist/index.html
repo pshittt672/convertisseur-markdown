@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Convertisseur Markdown</title>
+<link rel="stylesheet" href="polices/polices.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barre-haut">
+    <div class="marque">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="#5B5BD6"/>
+        <path d="M19 12h18l10 10v30a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z" fill="#fff"/>
+        <g stroke="#5B5BD6" stroke-width="3.6" stroke-linecap="round"><path d="M28 28l-2.6 18M36 28l-2.6 18M23 33.5h16M22 40.5h16"/></g>
+      </svg>
+      <span>Convertisseur Markdown</span>
+    </div>
+    <div class="espace"></div>
+    <button type="button" class="lien-barre" id="btnSecurite" data-a="securite">Sécurité et confidentialité</button>
+    <button type="button" class="lien-barre" id="btnAPropos" data-a="aPropos">À propos</button>
+    <button type="button" class="bouton-icone" id="btnPleinEcranFenetre" aria-pressed="false"
+            aria-label="Plein écran" data-infobulle="Plein écran (F11)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+    </button>
+  </header>
+
+  <div class="outils" id="outils">
+    <div class="segment" id="filtres" role="group" aria-label="Filtrer la liste">
+      <button type="button" data-filtre="tous" aria-pressed="true">Tous<em data-compte="tous">0</em></button>
+      <button type="button" data-filtre="a_revoir" aria-pressed="false">À revoir<em data-compte="a_revoir">0</em></button>
+      <button type="button" data-filtre="corrects" aria-pressed="false">Corrects<em data-compte="corrects">0</em></button>
+      <button type="button" data-filtre="en_cours" aria-pressed="false">En cours<em data-compte="en_cours">0</em></button>
+    </div>
+    <label class="case"><input type="checkbox" id="caseSousDossiers" autocomplete="off" checked> Sous-dossiers</label>
+    <div class="espace"></div>
+    <button type="button" class="bouton" id="btnAjouterFichiers" data-a="ajouterFichiers">＋ Fichiers</button>
+    <button type="button" class="bouton" id="btnAjouterDossier" data-a="ajouterDossier">＋ Dossier</button>
+    <button type="button" class="bouton principal" id="btnConvertir" data-a="convertir" disabled>Convertir</button>
+  </div>
+
+  <main class="principal-zone">
+    <section class="liste" id="liste" aria-label="Documents">
+      <div class="vide" id="vide">
+        <h2>Aucun document pour l'instant</h2>
+        <p>Ajoutez des fichiers PDF, Word ou Excel, ou un dossier entier. La conversion se fait sur ce poste, sans connexion.</p>
+        <div>
+          <button type="button" class="bouton" data-a="ajouterFichiers">＋ Fichiers</button>
+          <button type="button" class="bouton" data-a="ajouterDossier">＋ Dossier</button>
+        </div>
+      </div>
+    </section>
+    <aside class="detail" id="detail" hidden aria-label="Détail du document"></aside>
+  </main>
+
+  <div class="progression" id="progression" hidden>
+    <div class="jauge" role="progressbar" aria-label="Avancement du travail en cours"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <span id="progressionTexte"></span>
+  </div>
+
+  <footer class="pied">
+    <span id="resumeCoches">Aucun fichier coché pour la relecture</span>
+    <div class="espace"></div>
+    <button type="button" class="bouton" id="btnArreter" data-a="arreter" hidden>Arrêter</button>
+    <button type="button" class="bouton" id="btnOuvrirDossier" data-a="ouvrirDossier" disabled>Ouvrir le dossier</button>
+    <button type="button" class="bouton principal" id="btnRelire" data-a="relire" disabled>Faire relire par Claude</button>
+  </footer>
+
+  <div id="zone-dialogues"></div>
+  <div id="notifications" aria-live="polite"></div>
+  <div id="infobulle" role="tooltip" hidden></div>
+
+  <script src="app-base.js"></script>
+  <script src="app-progression.js"></script>
+  <script src="app-liste.js"></script>
+  <script src="app-detail.js"></script>
+  <script src="app-relecture.js"></script>
+  <script src="app-apropos.js"></script>
+  <script src="app-init.js"></script>
+</body>
+</html>

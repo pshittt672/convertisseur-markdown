@@ -1,0 +1,52 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "ConvertisseurMarkdown",
+  "version": "0.1.2",
+  "identifier": "fr.yanntanguy.app.convertisseurmd",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Convertisseur Markdown",
+        "width": 1024,
+        "height": 680,
+        "minWidth": 900,
+        "minHeight": 580,
+        "center": true,
+        "resizable": true,
+        "fullscreen": false,
+        "maximized": false,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": ["moteur/"],
+    "windows": {
+      "nsis": {
+        "languages": ["French"]
+      }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Conversion locale de documents en Markdown, avec OCR des PDF scannés",
+    "longDescription": "Convertisseur Markdown convertit sur le poste des documents PDF, Word et Excel en Markdown, y compris les PDF scannés grâce à la reconnaissance de texte (OCR), corrige automatiquement leur mise en forme et signale les fichiers qui restent à revoir.",
+    "publisher": "pshittt672",
+    "copyright": "© 2026 pshittt672 — licence AGPL-3.0"
+  }
+}
