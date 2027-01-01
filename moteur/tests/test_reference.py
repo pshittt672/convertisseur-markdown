@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import donnees  # noqa: E402
 
 
-def lancer(sortie: Path, *fichiers: Path, pages: int = 20) -> dict:
+def lancer(sortie: Path, *fichiers: Path) -> dict:
     res = subprocess.run([sys.executable, "-I", str(MOTEUR / "reference.py"), "--json", "--sortie", str(sortie),
-                          "--pages", str(pages), *map(str, fichiers)],
+                          *map(str, fichiers)],
                          capture_output=True, text=True, encoding="utf-8")
     lignes = [json.loads(l) for l in res.stdout.splitlines() if l.startswith("{")]
     return {Path(l["source"]).name: l for l in lignes}
@@ -45,15 +45,48 @@ class TestReference(unittest.TestCase):
         self.assertTrue(Path(r["images"][0]).is_file())
         self.assertTrue(Path(r["texte"]).resolve().is_relative_to(self.sortie.resolve()))
 
-    def test_images_limitees(self):
-        doc = pymupdf.open()
-        for i in range(25):
-            doc.new_page().insert_text((72, 72), f"Page fictive {i + 1}")
-        pdf = self.d / "long.pdf"
-        doc.save(str(pdf))
-        r = lancer(self.sortie, pdf, pages=20)["long.pdf"]
-        self.assertEqual(len(r["images"]), 20)
+    def test_nom_coupe_sur_une_espace(self):
+        """Nom long coupé juste après une espace : Windows retire l'espace finale du dossier."""
+        pdf = donnees.pdf_texte(self.d / f"{'a' * 59} (1).pdf")
+        r = lancer(self.sortie, pdf)[pdf.name]
+        self.assertIsNone(r["erreur"])
+        self.assertTrue(Path(r["texte"]).is_file())
+
+    def test_toutes_les_pages_decrites(self):
+        pdf = donnees.pdf_pages(self.d / "long.pdf", [f"Page fictive {i + 1}" for i in range(25)])
+        r = lancer(self.sortie, pdf)["long.pdf"]
+        self.assertEqual([p["numero"] for p in r["pages"]], list(range(1, 26)))
+        self.assertEqual(len(r["images"]), 25)
+        self.assertTrue(all(Path(i).is_file() for i in r["images"]))
+        self.assertIn("Page fictive 25", Path(r["pages"][24]["texte"]).read_text(encoding="utf-8"))
+        self.assertNotIn("Page fictive 24", Path(r["pages"][24]["texte"]).read_text(encoding="utf-8"))
         self.assertIn("Page fictive 25", Path(r["texte"]).read_text(encoding="utf-8"))
+
+    def test_page_en_150_dpi(self):
+        pdf = donnees.pdf_pages(self.d / "a.pdf", ["Page fictive"])
+        r = lancer(self.sortie, pdf)["a.pdf"]
+        largeur = pymupdf.Pixmap(r["images"][0]).width
+        self.assertAlmostEqual(largeur, 595 * 150 / 72, delta=2)
+
+    def test_agrandissement_des_images_significatives(self):
+        # grande image sur la page 2, puce minuscule ignorée, décor répété sur les 3 pages ignoré
+        decor = (0, 0, 595, 200)
+        pdf = donnees.pdf_pages(self.d / "a.pdf", ["Un", "Deux", "Trois"],
+                                {2: [(72, 300, 500, 700), (10, 780, 20, 790)]})
+        doc = pymupdf.open(str(pdf))
+        motif = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 30, 30), False)
+        motif.set_rect(motif.irect, (1, 2, 3))
+        for page in doc:
+            page.insert_image(pymupdf.Rect(decor), pixmap=motif)
+        pdf = self.d / "decor.pdf"
+        doc.save(str(pdf))
+        r = lancer(self.sortie, pdf)["decor.pdf"]
+        noms = [[Path(i).name for i in p["images"]] for p in r["pages"]]
+        self.assertEqual(noms, [["page-001.png"], ["page-002.png", "page-002-image-1.png"], ["page-003.png"]])
+        agrandi = pymupdf.Pixmap(r["pages"][1]["images"][1])
+        self.assertLessEqual(max(agrandi.width, agrandi.height), 2000)
+        self.assertGreater(agrandi.width, 428 * 150 / 72)
+        self.assertEqual(len(r["images"]), 4)
 
     def test_docx_et_xlsx(self):
         docx = donnees.docx_simple(self.d / "b.docx")
@@ -64,6 +97,8 @@ class TestReference(unittest.TestCase):
         self.assertIn("Notes fictives", tableur)
         self.assertIn("Élève A", tableur)
         self.assertEqual(r["b.docx"]["images"], [])
+        self.assertEqual(r["b.docx"]["pages"], [])
+        self.assertEqual(r["c.xlsx"]["pages"], [])
 
     def test_meme_nom_dossiers_distincts(self):
         (self.d / "x").mkdir()
@@ -110,7 +145,7 @@ class TestReference(unittest.TestCase):
             vus.append(str(chemin))
             return vrai(chemin, *a, **k)
         with mock.patch.object(pymupdf, "open", side_effect=ouvrir):
-            r = reference.preparer(pdf, self.sortie, 1, 1)
+            r = reference.preparer(pdf, self.sortie, 1)
         self.assertIsNone(r["erreur"])
         self.assertTrue(vus and vus[0].startswith("\\\\?\\"), vus)
 

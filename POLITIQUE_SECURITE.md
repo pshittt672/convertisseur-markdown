@@ -1,6 +1,6 @@
 # Politique de sécurité et de confidentialité — Convertisseur Markdown
 
-Version de la politique : 5 · date : 30/11/2026 · logiciel : Convertisseur Markdown 0.1.0 et suivantes
+Version de la politique : 7 · date : 01/01/2027 · logiciel : Convertisseur Markdown 0.1.0 et suivantes
 Éditeur : pshittt672 · licence du logiciel : AGPL-3.0
 
 ## 1. Objet et périmètre
@@ -16,7 +16,7 @@ relire certains fichiers par Claude Code.
 | Liste des documents de la session | mémoire du logiciel | non : elle disparaît à la fermeture |
 | Réglages (case « Sous-dossiers », dernier dossier ouvert — dont le chemin contient votre nom d'utilisateur Windows —, taille du texte) | `reglages.json`, dossier de l'application dans votre profil Windows | oui |
 | Données techniques du moteur d'affichage (WebView2) | dossier `fr.yanntanguy.app.convertisseurmd` de `%LOCALAPPDATA%` | gérées par Windows, sans contenu de vos documents |
-| Copies des .md, original préparé et consigne d'une relecture | dossier temporaire de Windows | non : supprimés à la fin de chaque groupe de 8 fichiers au plus |
+| Copies des .md, original préparé et consigne d'une relecture | dossier temporaire de Windows | non : supprimés à la fin de la relecture de chaque document |
 
 ## 2. Architecture : tout se passe sur le poste
 
@@ -54,8 +54,9 @@ Le logiciel ne demande aucun compte et aucun mot de passe.
   constituée des fichiers que vous avez ajoutés ; le diagnostic n'est pas soumis à cette liste. Cette vérification
   est une protection complémentaire, pas une barrière absolue.
 - Le logiciel lance son moteur intégré (qui lance lui-même Tesseract pour les PDF scannés) et, pour la
-  relecture, Claude Code (y compris `claude --version` au démarrage, pour savoir s'il est installé), toujours avec
-  des arguments fixes et sans passer par un interpréteur de commandes. L'ouverture d'un .md, de l'Explorateur ou
+  relecture, Claude Code (y compris `claude --version` et `claude auth status`, au démarrage et avant une relecture,
+  pour savoir s'il est installé et connecté, et `claude auth login` si vous cliquez sur « Se reconnecter à Claude »),
+  toujours avec des arguments fixes et sans passer par un interpréteur de commandes. L'ouverture d'un .md, de l'Explorateur ou
   d'une page web est confiée à Windows.
 - Le moteur intégré n'utilise pas le Python éventuellement installé sur le poste. Python et ses bibliothèques sont
   livrés à des versions figées dont les empreintes sont vérifiées lors de la construction ; Tesseract et ses
@@ -76,9 +77,12 @@ La relecture est facultative et relève de votre choix et de votre responsabilit
 
 - Elle n'est possible que si Claude Code est installé sur le poste et connecté à votre compte Claude. Le logiciel
   ne l'installe pas : il vous renvoie vers la page officielle d'Anthropic.
+- Si Claude Code est déconnecté, le bouton « Se reconnecter à Claude » ouvre sa propre fenêtre de connexion et votre
+  navigateur. Le logiciel ne reçoit ni votre mot de passe ni votre jeton de connexion : il sait seulement si Claude
+  Code est connecté. Les identifiants sont gérés par Claude Code.
 - À chaque lancement, une confirmation liste les fichiers concernés ; la relecture ne part qu'après avoir coché
   « Je comprends ».
-- Le logiciel copie les .md cochés et prépare leur original (texte et, pour un PDF, images des 20 premières pages)
+- Le logiciel copie les .md cochés et prépare leur original (texte et, pour un PDF, images de toutes les pages)
   dans un dossier temporaire. Claude Code est lancé dans ce dossier en mode restreint, sans historique conservé :
   selon la documentation de Claude Code, il n'a alors aucun outil capable d'exécuter un programme, ses outils de
   fichiers sont limités à ce dossier, et les réglages et extensions propres à votre installation ne sont pas
@@ -87,16 +91,20 @@ La relecture est facultative et relève de votre choix et de votre responsabilit
 - Ce qui est envoyé à Anthropic par Claude Code, avec votre compte : notamment le contenu de ce dossier temporaire
   (copies des .md cochés, original préparé, consigne de relecture) et des informations techniques propres à Claude
   Code (par exemple le chemin de ce dossier, qui contient votre nom d'utilisateur Windows, et le système utilisé).
-- Si la relecture d'un groupe se termine normalement, les .md modifiés par Claude Code remplacent les vôtres
-  (écriture atomique) ; ceux qu'il n'a pas modifiés ne sont pas touchés, et un .md que vous avez modifié pendant la
-  relecture n'est jamais écrasé. En cas d'erreur ou d'arrêt, rien n'est recopié pour le groupe en cours ; les
-  groupes déjà terminés restent recopiés.
+- Chaque document est relu par groupes de 10 pages, deux fois : la seconde relecture cherche les erreurs restantes.
+- Le logiciel compare ensuite lui-même, sur votre poste et sans intelligence artificielle, les nombres et les mots
+  du .md à ceux de l'original, et affiche « Contrôlé » ou « À vérifier » avec les pages concernées. Ce contrôle ne
+  garantit pas une relecture parfaite : il ne lit ni les images, ni la disposition des tableaux, et ne détecte pas
+  les graphiques dessinés en traits. Vérifiez à l'œil les documents importants.
+- Si la relecture d'un document se termine normalement, le .md relu remplace le vôtre (écriture atomique), même s'il
+  reste des écarts à vérifier ; un .md que vous avez modifié pendant la relecture n'est jamais écrasé. En cas
+  d'erreur ou d'arrêt, rien n'est recopié pour le document en cours ; les documents déjà terminés restent recopiés.
 - Les conditions d'utilisation et la politique de confidentialité d'Anthropic s'appliquent aux contenus envoyés.
 
 ## 7. Conservation et suppression
 
 - La liste de la session est effacée à la fermeture du logiciel.
-- Le dossier temporaire d'une relecture est supprimé à la fin de chaque groupe. Si le logiciel est fermé pendant
+- Le dossier temporaire d'une relecture est supprimé à la fin de chaque document. Si le logiciel est fermé pendant
   une relecture, un dossier nommé `convertisseur-markdown-relecture-…` peut rester dans le dossier temporaire de
   Windows : vous pouvez le supprimer.
 - Si le logiciel est arrêté brutalement pendant une conversion ou une recopie (par exemple par le gestionnaire des
@@ -141,3 +149,5 @@ droit ; dans un cadre professionnel, suivez les règles de votre employeur.
 | 3 | 30/11/2026 | corrections de l'audit : limites contre les documents piégés, historique de Claude Code, précisions sur les programmes lancés, les données envoyées et la suppression |
 | 4 | 30/11/2026 | fichiers temporaires au nom propre au logiciel, supprimés à la conversion suivante |
 | 5 | 30/11/2026 | éditeur désigné par son pseudonyme |
+| 6 | 01/01/2027 | bouton de reconnexion à Claude Code et vérification de la connexion |
+| 7 | 01/01/2027 | relecture en deux passes avec toutes les pages en images, puis contrôle automatique sur le poste |

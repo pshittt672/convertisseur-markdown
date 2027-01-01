@@ -64,12 +64,21 @@ impl Moteur {
         c
     }
 
-    /// Préparation de l'original pour la relecture :
-    /// `python -I -S reference.py --json --sortie DOSSIER --pages N documents…`.
-    pub fn commande_reference(&self, sources: &[PathBuf], sortie: &std::path::Path, pages: u32) -> Command {
+    /// Préparation de l'original pour la relecture : `python -I -S reference.py --json --sortie DOSSIER -- document`.
+    pub fn commande_reference(&self, source: &std::path::Path, sortie: &std::path::Path) -> Command {
         let mut c = self.commande("reference.py");
-        c.arg("--sortie").arg(sortie).arg("--pages").arg(pages.to_string());
-        c.arg("--").args(sources);
+        c.arg("--sortie").arg(sortie).arg("--").arg(source);
+        c
+    }
+
+    /// Contrôle d'un .md relu face à son original, sans IA :
+    /// `python -I -S controle.py --json --source DOCUMENT --md FICHIER [--debut N --fin N]`.
+    pub fn commande_controler(&self, source: &std::path::Path, md: &std::path::Path, pages: Option<(u32, u32)>) -> Command {
+        let mut c = self.commande("controle.py");
+        c.arg("--source").arg(source).arg("--md").arg(md);
+        if let Some((debut, fin)) = pages {
+            c.args(["--debut", &debut.to_string(), "--fin", &fin.to_string()]);
+        }
         c
     }
 
@@ -354,11 +363,21 @@ mod tests {
     #[test]
     fn commande_de_preparation_de_l_original() {
         let m = moteur();
-        let c = m.commande_reference(&[PathBuf::from(r"C:\Cours\a.pdf")], &PathBuf::from(r"C:\Tmp\ref"), 20);
+        let c = m.commande_reference(&PathBuf::from(r"C:\Cours\a.pdf"), &PathBuf::from(r"C:\Tmp\ref"));
         assert_eq!(c.get_program(), m.python().as_os_str());
         assert_eq!(args(&c), vec!["-I".to_string(), "-S".into(),
             m.script("reference.py").to_string_lossy().into_owned(), "--json".into(),
-            "--sortie".into(), r"C:\Tmp\ref".into(), "--pages".into(), "20".into(), "--".into(), r"C:\Cours\a.pdf".into()]);
+            "--sortie".into(), r"C:\Tmp\ref".into(), "--".into(), r"C:\Cours\a.pdf".into()]);
+    }
+
+    #[test]
+    fn commande_de_controle() {
+        let m = moteur();
+        let c = m.commande_controler(&PathBuf::from(r"C:\Cours\a.pdf"), &PathBuf::from(r"C:\Tmp\a.md"), Some((11, 20)));
+        assert_eq!(args(&c), vec!["-I".to_string(), "-S".into(),
+            m.script("controle.py").to_string_lossy().into_owned(), "--json".into(),
+            "--source".into(), r"C:\Cours\a.pdf".into(), "--md".into(), r"C:\Tmp\a.md".into(),
+            "--debut".into(), "11".into(), "--fin".into(), "20".into()]);
     }
 
     #[test]

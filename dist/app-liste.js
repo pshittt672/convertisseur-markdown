@@ -9,10 +9,11 @@
   const LIBELLES = {
     ajoute: "Ajouté", en_attente: "En attente", en_cours: "En cours", correct: "Correct", a_revoir: "À revoir",
     existant: ".md existant", echec: "Échec", relecture_attente: "En attente", relecture: "Relecture…",
-    relecture_lu: "Lu par Claude", relecture_modifie: "Modifié par Claude", relu: "Relu par Claude",
+    controle: "Contrôlé", a_verifier: "À vérifier",
   };
   // états d'un travail en cours (filtre « En cours ») : conversion, ou relecture par Claude Code
-  const ACTIFS = new Set(["en_attente", "en_cours", "relecture_attente", "relecture", "relecture_lu", "relecture_modifie"]);
+  const ACTIFS = new Set(["en_attente", "en_cours", "relecture_attente", "relecture"]);
+  const RELUS = ["controle", "a_verifier"]; // relus par Claude, selon le résultat du contrôle automatique
 
   const lignes = new Map(); // clé (chemin en minuscules) -> ligne
   const parCible = new Map(); // cible .md en minuscules -> ligne (recherche directe, sans parcours)
@@ -31,19 +32,28 @@
 
   function groupe(l) {
     if (ACTIFS.has(l.etat)) return "en_cours";
-    if (l.etat === "a_revoir") return "a_revoir";
+    if (l.etat === "a_revoir" || l.etat === "a_verifier") return "a_revoir";
     if (l.etat === "correct") return "corrects";
-    if (l.etat === "existant" || l.etat === "relu") return l.alertes.length ? "a_revoir" : "corrects";
+    if (l.etat === "existant" || l.etat === "controle") return l.alertes.length ? "a_revoir" : "corrects";
     return "autre";
   }
   const visible = (l) => filtre === "tous" || groupe(l) === filtre;
-  const cochable = (l) => ["a_revoir", "correct", "existant", "relu"].includes(l.etat);
+  const cochable = (l) => ["a_revoir", "correct", "existant", ...RELUS].includes(l.etat);
 
   // ------------------------------------------------------------------ affichage
+  function resumeControle(c) {
+    if (!c || c.erreur) return "Le contrôle automatique n'a pas pu être fait";
+    const pages = new Set(c.ecarts.map((e) => e.page).filter(Boolean)).size;
+    return pages > 1 ? `${pages} pages à vérifier` : pages ? "1 page à vérifier" : "Des écarts sont à vérifier";
+  }
+
   function texteAlertes(l) {
     if (l.erreur) return l.erreur;
+    if (l.etat === "relecture") return l.etape || "Préparation de l'original…";
+    if (l.etat === "a_verifier") return resumeControle(l.controle);
     if (l.alertes.length) return l.alertes.map((a) => a.message).join(" · ");
-    if (["correct", "existant", "relu"].includes(l.etat)) return "Aucune alerte";
+    if (l.etat === "controle") return "Aucun écart détecté avec l'original";
+    if (["correct", "existant"].includes(l.etat)) return "Aucune alerte";
     if (l.etat === "en_cours") return "Conversion…";
     return "";
   }
@@ -146,8 +156,8 @@
     const aConvertir = ordre.some((k) => ["ajoute", "echec"].includes(lignes.get(k).etat));
     $("btnConvertir").disabled = occupe || !aConvertir;
     $("btnArreter").hidden = !occupe;
-    // le bouton d'aide à l'installation de Claude Code reste toujours actif
-    $("btnRelire").disabled = $("btnRelire").dataset.a !== "aideClaude" && (occupe || n === 0);
+    // l'aide à l'installation et la reconnexion de Claude Code restent toujours actives
+    $("btnRelire").disabled = $("btnRelire").dataset.a === "relire" && (occupe || n === 0);
     $("btnOuvrirDossier").disabled = ordre.length === 0;
   }
 
@@ -164,7 +174,7 @@
       if (lignes.has(k)) continue;
       const l = { chemin: e.chemin, nom: e.nom, dossier: e.dossier, md_existe: Boolean(e.md_existe),
         cible: cibleDe(e.chemin), etat: "ajoute", alertes: [], coche: false, methode: null,
-        avertissement: null, erreur: null, compteRendu: null };
+        avertissement: null, erreur: null, compteRendu: null, controle: null, etape: null };
       lignes.set(k, l);
       parCible.set(cle(l.cible), l);
       ordre.push(k);
@@ -189,6 +199,7 @@
     l.methode = r.methode ?? null;
     l.avertissement = r.avertissement ?? null;
     l.erreur = null;
+    if (r.statut === "ok") l.controle = l.compteRendu = null; // nouveau .md : l'ancien contrôle ne vaut plus
     if (r.cible) { parCible.delete(cle(l.cible)); l.cible = r.cible; parCible.set(cle(l.cible), l); }
     if (r.statut === "ok") {
       l.etat = l.alertes.length ? "a_revoir" : "correct";
@@ -248,7 +259,7 @@
     l.alertes = Array.isArray(r.alertes) ? r.alertes : [];
     if (r.erreur) l.alertes = [{ code: "diagnostic_impossible", message: "Diagnostic impossible", detail: r.erreur }];
     l.etat = etat;
-    l.coche = etat === "relu" ? false : l.coche;
+    if (RELUS.includes(etat)) l.coche = false;
     rafraichir(l);
     window.Detail?.rafraichir?.(l);
   }
@@ -439,7 +450,7 @@
   }
 
   window.Liste = {
-    initialiser, ajouter, appliquerLigne, appliquerDiagnostic, cochees, filtrer, definirEtat, definirOccupe, reconvertir,
+    initialiser, ajouter, appliquerLigne, appliquerDiagnostic, cochees, filtrer, definirEtat, definirOccupe, reconvertir, majPied,
     get occupe() { return occupe; },
     lignesCochees: () => ordre.map((k) => lignes.get(k)).filter((l) => l.coche && cochable(l)),
     appliquerDiagnostics,

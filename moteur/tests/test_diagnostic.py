@@ -75,6 +75,8 @@ class TestDiagnostic(unittest.TestCase):
         img = [x for x in a if x["code"] == "images"]
         self.assertEqual(len(img), 1)
         self.assertEqual(img[0]["message"], "3 images non converties")
+        decrites = self.md("# T\n\n" + "*[Image : carré]*\n\n" * 3, "images.md")
+        self.assertNotIn("images", codes(diagnostiquer(decrites, pdf, "markitdown", None)))
 
     def test_pages_scannees_pas_comptees_comme_images(self):
         # Une page scannée est une image pleine page déjà lue par l'OCR : ce n'est pas une image « perdue ».

@@ -127,48 +127,39 @@ async function preparerRelecture() {
   await attendre(10);
   return ctx;
 }
-const outil = (nom, chemin) => JSON.stringify({ type: "assistant",
-  message: { content: [{ type: "tool_use", name: nom, input: { file_path: chemin } }] } });
-const TRAVAIL = "C:\\Users\\x\\AppData\\Local\\Temp\\convertisseur-markdown-relecture-1-2\\travail";
+const C = (n) => `C:\\Cours\\${n}.md`;
 
-test("relecture : en attente, puis lu et modifié fichier par fichier, jauge qui avance", async () => {
-  const { w, d, tauri } = await preparerRelecture();
+test("relecture : étapes affichées fichier par fichier, jauge qui avance", async () => {
+  const { d, tauri } = await preparerRelecture();
   assert.equal(etatDe(d, "a.pdf"), "relecture_attente");
   assert.equal(pastilleDe(d, "a.pdf"), "En attente");
   const zone = d.getElementById("progression");
   const jauge = zone.querySelector("[role=progressbar]");
+  const valeur = () => Number(jauge.getAttribute("aria-valuenow"));
   assert.equal(zone.hidden, false);
   assert.ok(d.getElementById("progressionTexte").textContent.startsWith("Relecture : 0 sur 2 documents"));
 
-  tauri.emettre("relecture-dossier-debut", { fichiers: ["C:\\Cours\\a.md", "C:\\Cours\\b.md"] });
+  tauri.emettre("relecture-debut", { fichier: C("a") });
   await attendre(5);
   assert.equal(pastilleDe(d, "a.pdf"), "Relecture…");
-  const debut = Number(jauge.getAttribute("aria-valuenow"));
+  assert.equal(etatDe(d, "b.pdf"), "relecture_attente", "b attend la fin de a");
 
-  tauri.emettre("relecture", outil("Read", `${TRAVAIL}\\001-a.md`));
+  tauri.emettre("relecture-etape", { fichier: C("a"), passe: 1, pages: [1, 10], etape: 1, total: 4 });
+  assert.equal(valeur(), 0);
+  tauri.emettre("relecture-etape", { fichier: C("a"), passe: 1, pages: [11, 11], etape: 3, total: 4 });
   await attendre(5);
-  assert.equal(etatDe(d, "a.pdf"), "relecture_lu");
-  assert.equal(pastilleDe(d, "a.pdf"), "Lu par Claude");
-  assert.equal(etatDe(d, "b.pdf"), "relecture", "b n'a pas encore été ouvert");
-  const apresLecture = Number(jauge.getAttribute("aria-valuenow"));
-  assert.ok(apresLecture > debut, `${apresLecture} > ${debut}`);
+  assert.equal(valeur(), 25);
+  assert.ok(d.querySelector('#liste .ligne[data-nom="a.pdf"]').textContent.includes("Page 11 · première relecture"));
 
-  tauri.emettre("relecture", outil("Edit", `${TRAVAIL}\\001-a.md`));
-  await attendre(5);
-  assert.equal(etatDe(d, "a.pdf"), "relecture_modifie");
-  assert.equal(pastilleDe(d, "a.pdf"), "Modifié par Claude");
-  assert.ok(Number(jauge.getAttribute("aria-valuenow")) > apresLecture);
-  assert.ok(zone.textContent.includes("1 sur 2 documents traités"));
-
-  // la lecture d'un fichier de l'original préparé ne change l'état d'aucun .md
-  tauri.emettre("relecture", outil("Read", "C:\\T\\original\\002-b\\texte.txt"));
-  await attendre(5);
-  assert.equal(etatDe(d, "b.pdf"), "relecture");
-
-  tauri.emettre("relecture-dossier-fin", { fichiers: ["C:\\Cours\\a.md", "C:\\Cours\\b.md"], modifies: ["C:\\Cours\\a.md"] });
+  const controle = { statut: "controle", ecarts: [], erreur: null };
+  tauri.emettre("relecture-document-fin", { fichier: C("a"), modifie: true, controle });
   await attendre(20);
-  assert.equal(etatDe(d, "a.pdf"), "relu");
-  assert.equal(jauge.getAttribute("aria-valuenow"), "100");
+  assert.equal(etatDe(d, "a.pdf"), "controle");
+  assert.equal(valeur(), 50);
+  assert.ok(zone.textContent.includes("1 sur 2 documents traités"));
+  tauri.emettre("relecture-document-fin", { fichier: C("b"), modifie: false, controle });
+  await attendre(20);
+  assert.equal(valeur(), 100);
   tauri.emettre("relecture-fin", { annulee: false });
   await attendre(5);
   assert.equal(zone.hidden, true);
@@ -176,8 +167,8 @@ test("relecture : en attente, puis lu et modifié fichier par fichier, jauge qui
 
 test("relecture arrêtée : états d'origine rétablis, jauge cachée", async () => {
   const { d, tauri } = await preparerRelecture();
-  tauri.emettre("relecture-dossier-debut", { fichiers: ["C:\\Cours\\a.md", "C:\\Cours\\b.md"] });
-  tauri.emettre("relecture", outil("Edit", `${TRAVAIL}\\002-b.md`));
+  tauri.emettre("relecture-debut", { fichier: C("a") });
+  tauri.emettre("relecture-document-echec", { fichier: C("a"), message: "Relecture arrêtée." });
   await attendre(5);
   tauri.emettre("relecture-fin", { annulee: true });
   await attendre(5);

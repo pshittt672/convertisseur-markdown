@@ -110,7 +110,7 @@ def diagnostiquer(md: Path, source: Path | None, methode: str | None, avertissem
             n = _compter_images(Path(source))
         except Exception:
             n = 0
-        if n:
+        if n > texte.count("*[Image"):  # images déjà décrites par la relecture : plus rien à signaler
             alertes.append(alerte("images", f"{n} image{'s' if n > 1 else ''} non convertie{'s' if n > 1 else ''}"))
 
     if not any(RE_TITRE.match(l) for l in lignes) and len(re.findall(r"\w+", texte)) > MOTS_SANS_TITRE:

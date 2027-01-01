@@ -1,6 +1,6 @@
 [package]
 name = "convertisseur-markdown"
-version = "0.1.2"
+version = "0.1.5"
 description = "Convertisseur Markdown : conversion locale de documents PDF, Word et Excel en Markdown, avec diagnostic de mise en forme"
 authors = ["pshittt672"]
 license = "AGPL-3.0-only"

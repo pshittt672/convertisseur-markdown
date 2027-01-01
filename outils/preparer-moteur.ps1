@@ -100,7 +100,7 @@ try {
 
     Etape 'Scripts du moteur'
     $scripts = New-Item -ItemType Directory -Path (Join-Path $sortie 'scripts')
-    foreach ($f in 'convertir.py', 'mise_en_page.py', 'diagnostic.py', 'reference.py', 'garde.py', 'MOTEUR_VERSION') {
+    foreach ($f in 'convertir.py', 'mise_en_page.py', 'diagnostic.py', 'reference.py', 'controle.py', 'garde.py', 'MOTEUR_VERSION') {
         Copy-Item -LiteralPath (Join-Path $moteurSrc $f) -Destination $scripts
     }
 

@@ -12,3 +12,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+
+# Graphe graphify (généré, propre à ce poste)
+graphify-out/
+.graphifyignore
+# Mémoire des décisions (propre à ce poste)
+decisions/

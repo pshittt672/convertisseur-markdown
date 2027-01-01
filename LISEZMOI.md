@@ -9,7 +9,7 @@ Politique de sécurité : [POLITIQUE_SECURITE.md](POLITIQUE_SECURITE.md).
 |---|---|
 | `dist/` | interface (JavaScript sans framework, polices Outfit et Roboto embarquées) |
 | `src-tauri/src/` | partie Rust : chemins validés, lancement du moteur et de Claude Code, réglages, politique |
-| `moteur/` | sources du moteur Python (`convertir.py`, `mise_en_page.py`, `diagnostic.py`, `reference.py`) et ses tests |
+| `moteur/` | sources du moteur Python (`convertir.py`, `mise_en_page.py`, `diagnostic.py`, `reference.py`, `controle.py`) et ses tests |
 | `outils/preparer-moteur.ps1` | assemble le moteur intégré dans `src-tauri/moteur/` (exclu du dépôt) |
 | `tests-ui/` | tests de l'interface (Node + jsdom) |
 

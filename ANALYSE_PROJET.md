@@ -73,8 +73,11 @@ Rust (src-tauri) : commandes à liste fixe, aucun shell
    ├─ lister_entrees   → développe les dossiers (récursif si demandé), filtre .pdf/.docx/.xlsx
    ├─ convertir        → « moteur\python\python.exe -I -S moteur\convertir.py --json … », relaie chaque ligne
    ├─ diagnostiquer    → « … moteur\diagnostic.py --json <md> »
-   ├─ claude_etat      → présence de `claude` (`claude --version`), sans le lancer autrement
-   ├─ relire           → « claude -p <consigne> … » dans le dossier du fichier, sur clic
+   ├─ claude_etat      → présence et connexion de `claude` (`claude --version`, `claude auth status`)
+   ├─ reconnecter_claude → `claude auth login` dans sa propre fenêtre, sur clic
+   ├─ relire           → sur clic, document par document : « reference.py » (texte et images de toutes les pages),
+   │                     .md découpé par 10 pages, « claude -p <consigne> … » deux fois par partie dans un dossier
+   │                     temporaire, puis « controle.py » (nombres, mots, images ; sans IA)
    ├─ annuler          → arrête le processus en cours
    ├─ lire_debut_md    → 200 premières lignes d'un .md de la liste (aperçu)
    └─ ouvrir / montrer → ouvre un .md / le montre dans l'Explorateur
@@ -117,7 +120,8 @@ Rust (src-tauri) : commandes à liste fixe, aucun shell
 Sans alerte : « Correct » ; au moins une : « À revoir ».
 
 ### 4.3 Claude Code (facultatif)
-- Le logiciel détecte seulement sa présence. S'il manque, le bouton « Faire relire par Claude » est
+- Le logiciel détecte sa présence et sa connexion. S'il est déconnecté, le bouton devient « Se reconnecter à
+  Claude » et lance `claude auth login` dans une fenêtre visible (un code peut être à y coller). S'il manque, le bouton « Faire relire par Claude » est
   remplacé par « Comment installer Claude Code » : ouvre la page officielle d'Anthropic et affiche la
   commande à copier ; **l'utilisateur l'installe lui-même** (le logiciel n'exécute aucun script téléchargé).
 - Prérequis éventuels de Claude Code (par exemple Git pour Windows) : vérifiés et signalés de la même
@@ -140,7 +144,7 @@ Sans alerte : « Correct » ; au moins une : « À revoir ».
 - **Clic sur une ligne** : panneau de détail à droite — alertes expliquées, méthode, aperçu du début du
   `.md`, « Ouvrir le .md », « Afficher dans le dossier », « Reconvertir » (confirmation : « Le .md
   actuel, peut-être corrigé à la main, sera remplacé »).
-- États : Ajouté · En cours · Correct · À revoir · .md existant · Échec · Relecture… · Relu par Claude.
+- États : Ajouté · En cours · Correct · À revoir · .md existant · Échec · Relecture… · Contrôlé · À vérifier.
 - **Relecture** : à **chaque** lancement, fenêtre de confirmation qui liste les fichiers concernés et
   rappelle que **leur contenu et celui de leurs originaux seront envoyés à Anthropic, service en ligne,
   via le compte Claude de l'utilisateur, sous sa responsabilité** ; case « Je comprends » à cocher avant
@@ -149,7 +153,8 @@ Sans alerte : « Correct » ; au moins une : « À revoir ».
   fichier rediagnostiqué.
 - Consigne envoyée à Claude Code : celle de `clic-droit.ps1` (comparer à l'original, corriger titres,
   tableaux, listes, coupures, images porteuses de texte, fautes évidentes hors citations, ne rien
-  inventer ni supprimer, ne modifier que les `.md` listés, compte rendu en français). Outils permis :
+  inventer ni supprimer, ne modifier que les `.md` listés, compte rendu en français). Modèle
+  imposé : Opus 5.6 (précision avant rapidité). Outils permis :
   `Read Edit Write Glob Grep` et `Bash` limité au Python intégré ; mode `acceptEdits` ; dossier du fichier.
 - Style : Outfit (repli Roboto) **embarquées** ; texte 13 px ; fond `#FBFBFC`, encre `#1E2230`,
   accent `#5B5BD6`, succès `#17794A`, alerte `#B45309`, erreur à définir (contraste AA).

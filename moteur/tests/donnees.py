@@ -29,6 +29,21 @@ def pdf_texte(chemin: Path, texte: str = TEXTE) -> Path:
     return chemin
 
 
+def pdf_pages(chemin: Path, textes: list[str], images: dict | None = None) -> Path:
+    """PDF fictif : une page par texte ; `images` associe un numéro de page à des rectangles d'image."""
+    doc = pymupdf.open()
+    for n, texte in enumerate(textes, start=1):
+        page = doc.new_page()
+        if texte:
+            page.insert_text((72, 120), texte, fontsize=11)
+        for k, rect in enumerate((images or {}).get(n, [])):
+            motif = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
+            motif.set_rect(motif.irect, (40 * n % 256, 90 * k % 256, 150))
+            page.insert_image(pymupdf.Rect(rect), pixmap=motif, keep_proportion=False)
+    doc.save(str(chemin))
+    return chemin
+
+
 def pdf_tableau_deux_pages(chemin: Path) -> Path:
     doc = pymupdf.open()
     for n in range(2):

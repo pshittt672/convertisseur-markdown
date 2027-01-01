@@ -35,7 +35,8 @@ Configuration requise : Windows 10 ou 11, 64 bits.
 
 La relecture utilise [Claude Code](https://code.claude.com/docs/en/setup), à installer vous-même et à connecter à
 votre propre compte Claude. Le logiciel détecte s'il est présent ; sinon, le bouton « Comment installer Claude
-Code » ouvre la page officielle. Sans Claude Code, tout le reste fonctionne.
+Code » ouvre la page officielle. Si la connexion à votre compte a expiré, le bouton devient « Se reconnecter à
+Claude ». Sans Claude Code, tout le reste fonctionne.
 
 ## Utilisation
 
@@ -43,14 +44,16 @@ Code » ouvre la page officielle. Sans Claude Code, tout le reste fonctionne.
 2. **Convertir** : chaque `.md` est écrit à côté de son document d'origine.
 3. Filtrez **À revoir** ; cliquez sur une ligne pour voir les alertes expliquées, un aperçu du `.md`, et les boutons
    « Ouvrir le .md », « Afficher dans le dossier », « Reconvertir ».
-4. Facultatif : cochez des fichiers, puis **Faire relire par Claude**.
+4. Facultatif : cochez des fichiers, puis **Faire relire par Claude**. Chaque document est relu deux fois, par groupes
+   de 10 pages, puis comparé automatiquement à l'original. Résultat : « Contrôlé » (aucun écart de nombre ou de mot
+   détecté) ou « À vérifier », avec la liste des écarts page par page. Aucun des deux ne garantit un .md parfait.
 
 ## Confidentialité
 
 - La conversion, les corrections et le diagnostic ne quittent jamais votre poste.
-- **Relecture** : le contenu des `.md` cochés et de leur original (texte et images des 20 premières pages d'un PDF)
+- **Relecture** : le contenu des `.md` cochés et de leur original (texte et images de toutes les pages d'un PDF)
   est envoyé à Anthropic par Claude Code, avec votre compte, après confirmation et sous votre responsabilité.
-  Claude Code est lancé en mode restreint, sans aucun outil d'exécution de programme, sur des copies placées dans un
+  Claude Code est lancé avec le modèle Opus 5.6, en mode restreint, sans aucun outil d'exécution de programme, sur des copies placées dans un
   dossier temporaire ; seuls les `.md` qu'il a modifiés sont recopiés, et seulement si la relecture a réussi.
 - Détails : [POLITIQUE_SECURITE.md](POLITIQUE_SECURITE.md) (également consultable et imprimable dans le logiciel).
 

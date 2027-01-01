@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "ConvertisseurMarkdown",
-  "version": "0.1.2",
+  "version": "0.1.5",
   "identifier": "fr.yanntanguy.app.convertisseurmd",
   "build": {
     "frontendDist": "../dist"

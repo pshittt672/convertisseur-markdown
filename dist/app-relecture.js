@@ -8,43 +8,87 @@
   const AVERTISSEMENT =
     "Le contenu de ces fichiers .md et de leurs documents d'origine sera envoyé à Anthropic (service en ligne) " +
     "par Claude Code, avec votre compte Claude, sous votre responsabilité. Claude pourra modifier ces .md.\n" +
-    "Comptez une à plusieurs minutes par document. Les autres fichiers restent sur ce poste.";
+    "Toutes les pages sont envoyées en images et relues deux fois, par groupes de 10 : comptez plusieurs minutes par " +
+    "groupe et une forte consommation de votre forfait. Les autres fichiers restent sur ce poste.";
 
   let claudePresent = false;
+  let claudeConnecte = true;
+  let connexionEnCours = false;
+  let demandeEnCours = false;
   let etatsAvant = new Map(); // cible -> état avant la relecture
-  let compteRendu = "";
-  // Avancement : poids de chaque fichier (0 en attente, 1 terminé) et fichiers du groupe que Claude relit.
-  const POIDS = { relecture_attente: 0, relecture: 0.1, relecture_lu: 0.4, relecture_modifie: 0.85, fini: 1 };
-  const SEUIL_TRAITE = 0.85; // un fichier modifié par Claude compte comme traité
-  let poids = new Map(); // cible en minuscules -> poids
-  let groupeCourant = []; // cibles du groupe en cours, dans l'ordre des copies de travail (001-, 002-…)
-  const RE_COPIE = /[\\/]travail[\\/](\d{3})-[^\\/]*$/;
+  let comptesRendus = []; // un par lancement de Claude Code pour le document en cours
+  let etape = ""; // étape en cours, en clair
+  let total = 0; // documents à relire, puis documents finis, réussis ou non
+  let faits = 0;
+  let echecs = 0;
+  let reussites = 0;
+  let aVerifier = 0;
 
   function majBouton() {
     const b = $("btnRelire");
     if (!b) return;
-    if (claudePresent) {
-      b.textContent = "Faire relire par Claude";
-      b.dataset.a = "relire";
-    } else {
+    if (!claudePresent) {
       b.textContent = "Comment installer Claude Code";
       b.dataset.a = "aideClaude";
-      b.disabled = false;
+    } else if (!claudeConnecte) {
+      b.textContent = connexionEnCours ? "Connexion en cours…" : "Se reconnecter à Claude";
+      b.dataset.a = "reconnecter";
+    } else {
+      b.textContent = "Faire relire par Claude";
+      b.dataset.a = "relire";
+    }
+    window.Liste.majPied();
+  }
+
+  function appliquerEtat(etat) {
+    claudePresent = Boolean(etat?.present);
+    claudeConnecte = etat?.connecte !== false;
+    majBouton();
+  }
+
+  async function verifierEtat() {
+    try { appliquerEtat(await App.appeler("claude_etat")); } catch { appliquerEtat(null); }
+  }
+
+  /** Ouvre la fenêtre de connexion de Claude Code ; la réponse arrive à sa fermeture. */
+  async function reconnecter() {
+    if (connexionEnCours) return;
+    connexionEnCours = true;
+    majBouton();
+    App.notifier("Connectez-vous dans votre navigateur. Si un code s'affiche, collez-le dans la fenêtre noire qui vient de s'ouvrir.",
+      { duree: 15000 });
+    try {
+      const etat = await App.appeler("reconnecter_claude");
+      connexionEnCours = false;
+      appliquerEtat(etat);
+      if (claudeConnecte) App.notifier("Claude Code est connecté : vous pouvez lancer la relecture.", { type: "succes" });
+      else App.notifier("La connexion n'a pas abouti. Vous pouvez réessayer.", { type: "alerte" });
+    } catch (e) {
+      connexionEnCours = false;
+      majBouton();
+      App.avertir("Connexion impossible", String(e));
     }
   }
 
   async function relire() {
     const lignes = window.Liste.lignesCochees();
     if (!lignes.length) return;
+    if (demandeEnCours) return; // double-clic pendant la vérification
+    demandeEnCours = true;
+    await verifierEtat(); // la connexion a pu expirer depuis le démarrage
+    demandeEnCours = false;
+    if (!claudePresent || !claudeConnecte) {
+      if (claudePresent) App.notifier("Claude Code n'est plus connecté à votre compte : reconnectez-vous, puis relancez la relecture.", { type: "alerte" });
+      return;
+    }
     const cibles = lignes.map((l) => l.cible);
     const ok = await App.confirmer("Faire relire par Claude ?", AVERTISSEMENT, {
       fichiers: cibles, caseObligatoire: "Je comprends", libelleOk: "Lancer la relecture",
     });
     if (!ok) return;
     etatsAvant = new Map(lignes.map((l) => [l.cible, l.etat]));
-    compteRendu = "";
-    poids = new Map(cibles.map((c) => [c.toLowerCase(), POIDS.relecture_attente]));
-    groupeCourant = [];
+    faits = echecs = reussites = aVerifier = 0;
+    total = cibles.length;
     window.Liste.definirEtat(cibles, "relecture_attente");
     window.Liste.definirOccupe(true);
     window.Progression?.demarrer({ titre: "Relecture", total: cibles.length, afficherEcoule: true, unite: "traités" });
@@ -65,94 +109,72 @@
     }
   }
 
-  /** Ligne « stream-json » de Claude Code : on garde le dernier texte, et le résultat final s'il arrive. */
+  /** Ligne « stream-json » de Claude Code : seul le compte rendu final de chaque lancement est gardé. */
   function surLigne(texte) {
     let m;
     try { m = JSON.parse(texte); } catch { return; }
-    if (m.type === "result" && typeof m.result === "string") {
-      compteRendu = m.result;
-    } else if (m.type === "assistant" && Array.isArray(m.message?.content)) {
-      for (const c of m.message.content) if (c.type === "tool_use") surOutil(c);
-      const morceaux = m.message.content.filter((c) => c.type === "text").map((c) => c.text);
-      if (morceaux.length) compteRendu = morceaux.join("\n");
-    }
+    if (m.type === "result" && typeof m.result === "string") comptesRendus.push(`${etape}\n${m.result}`);
   }
 
   // ------------------------------------------------------------------ avancement
-  function majProgression() {
-    const valeurs = [...poids.values()];
-    if (!valeurs.length) return;
-    const somme = valeurs.reduce((a, b) => a + b, 0);
-    window.Progression?.avancer({ faits: valeurs.filter((v) => v >= SEUIL_TRAITE).length, fraction: somme / valeurs.length });
+  function surDebut({ fichier } = {}) {
+    comptesRendus = [];
+    etape = "";
+    const l = window.Liste.trouver(fichier);
+    if (l) l.etape = null;
+    window.Liste.definirEtat([fichier], "relecture");
   }
 
-  /** Nouvel état d'un fichier ; son poids ne recule jamais (relu après modification, il reste « modifié »). */
-  function marquer(cible, etat, poidsMin) {
-    const k = String(cible).toLowerCase();
-    if (!poids.has(k) || poids.get(k) >= poidsMin) return;
-    poids.set(k, poidsMin);
-    if (etat) window.Liste.definirEtat([cible], etat);
+  /** Nouvelle étape : un groupe de pages, en première ou en seconde relecture. */
+  function surEtape(e = {}) {
+    const pages = !e.pages ? "Document entier" : e.pages[0] === e.pages[1] ? `Page ${e.pages[0]}` : `Pages ${e.pages[0]} à ${e.pages[1]}`;
+    etape = `${pages} · ${e.passe === 1 ? "première" : "seconde"} relecture`;
+    const l = window.Liste.trouver(e.fichier);
+    if (l) l.etape = etape;
+    window.Liste.definirEtat([e.fichier], "relecture");
+    window.Progression?.avancer({ faits, fraction: (faits + (e.etape - 1) / e.total) / total });
   }
 
-  /** Début de la relecture d'un groupe (événement du logiciel) : ses fichiers passent « Relecture… ». */
-  function surDebutDossier({ fichiers } = {}) {
-    groupeCourant = Array.isArray(fichiers) ? fichiers.map(String) : [];
-    for (const c of groupeCourant) marquer(c, "relecture", POIDS.relecture);
-    majProgression();
+  function documentFini() {
+    faits++;
+    window.Progression?.avancer({ faits, fraction: faits / total });
   }
 
-  /** Outil utilisé par Claude sur une copie de travail « 001-nom.md » : lecture ou modification. */
-  function surOutil(outil) {
-    const n = RE_COPIE.exec(String(outil?.input?.file_path ?? ""));
-    const cible = n && groupeCourant[Number(n[1]) - 1];
-    if (!cible) return;
-    if (outil.name === "Read") marquer(cible, "relecture_lu", POIDS.relecture_lu);
-    else if (["Edit", "Write", "MultiEdit"].includes(outil.name)) marquer(cible, "relecture_modifie", POIDS.relecture_modifie);
-    majProgression();
-  }
-
-  function groupeFini(fichiers) {
-    for (const c of fichiers) marquer(c, null, POIDS.fini);
-    groupeCourant = [];
-    majProgression();
-  }
-
-  async function surFinDossier({ fichiers } = {}) {
-    const liste = Array.isArray(fichiers) ? fichiers.map(String) : [];
-    groupeFini(liste);
-    for (const cible of liste) {
-      const l = window.Liste.trouver(cible);
-      if (l) l.compteRendu = compteRendu || "Relecture terminée (aucun compte rendu reçu).";
+  async function surFinDocument({ fichier, controle } = {}) {
+    reussites++;
+    documentFini();
+    const etat = controle?.statut === "controle" ? "controle" : "a_verifier";
+    if (etat === "a_verifier") aVerifier++;
+    const l = window.Liste.trouver(fichier);
+    if (l) {
+      l.controle = { ecarts: [], erreur: null, ...controle };
+      l.compteRendu = comptesRendus.join("\n\n") || "Relecture terminée (aucun compte rendu reçu).";
     }
-    compteRendu = "";
-    if (!liste.length) return;
+    window.Liste.definirEtat([fichier], etat);
     try {
-      window.Liste.appliquerDiagnostics(await App.appeler("diagnostiquer", { mds: liste }), "relu");
-    } catch {
-      window.Liste.definirEtat(liste, "relu");
-    }
+      window.Liste.appliquerDiagnostics(await App.appeler("diagnostiquer", { mds: [fichier] }), etat);
+    } catch { /* diagnostic de mise en forme facultatif */ }
   }
 
-  /** Échec ou arrêt de la relecture d'un groupe : rien n'a été recopié, chaque fichier retrouve son état. */
-  function surEchecDossier({ fichiers, message } = {}) {
-    groupeFini(Array.isArray(fichiers) ? fichiers.map(String) : []);
-    for (const cible of Array.isArray(fichiers) ? fichiers.map(String) : []) {
-      const avant = etatsAvant.get(cible) ?? [...etatsAvant].find(([c]) => c.toLowerCase() === cible.toLowerCase())?.[1];
-      if (avant) window.Liste.definirEtat([cible], avant);
-    }
-    compteRendu = "";
+  /** Échec ou arrêt de la relecture d'un document : rien n'a été recopié, il retrouve son état. */
+  function surEchecDocument({ fichier, message } = {}) {
+    echecs++;
+    documentFini();
+    const avant = [...etatsAvant].find(([c]) => c.toLowerCase() === String(fichier).toLowerCase())?.[1];
+    if (avant) window.Liste.definirEtat([fichier], avant);
     if (message && message !== "Relecture arrêtée.") App.notifier(String(message), { type: "erreur" });
   }
 
   function surFin({ annulee } = {}) {
     window.Progression?.terminer();
-    poids = new Map();
-    groupeCourant = [];
     restaurer();
     window.Liste.definirOccupe(false);
     etatsAvant = new Map();
-    App.notifier(annulee ? "Relecture arrêtée." : "Relecture terminée : les fichiers relus ont été diagnostiqués de nouveau.",
-      { type: annulee ? "alerte" : "succes" });
+    if (echecs) verifierEtat(); // propose la reconnexion si c'est la cause
+    if (!annulee && echecs && !reussites) return; // rien n'a été relu : l'erreur est déjà affichée
+    if (annulee) App.notifier("Relecture arrêtée.", { type: "alerte" });
+    else if (aVerifier) App.notifier(`Relecture terminée : ${aVerifier} fichier(s) à vérifier. Cliquez sur un fichier pour voir les écarts.`, { type: "alerte" });
+    else App.notifier("Relecture terminée : aucun écart détecté.", { type: "succes" });
   }
 
   let initialise = false;
@@ -161,21 +183,16 @@
     initialise = true;
     App.actions = App.actions || {};
     App.actions.relire = relire;
+    App.actions.reconnecter = reconnecter;
     App.actions.aideClaude = () => App.appeler("ouvrir_aide_claude").catch((e) => App.avertir("Ouverture impossible", String(e)));
-    try {
-      const etat = await App.appeler("claude_etat");
-      claudePresent = Boolean(etat?.present);
-    } catch {
-      claudePresent = false;
-    }
-    majBouton();
+    await verifierEtat();
     try {
       await App.ecouter("relecture", surLigne);
-      await App.ecouter("relecture-dossier-debut", surDebutDossier);
-      await App.ecouter("relecture-dossier-fin", surFinDossier);
-      await App.ecouter("relecture-dossier-echec", surEchecDossier);
+      await App.ecouter("relecture-debut", surDebut);
+      await App.ecouter("relecture-etape", surEtape);
+      await App.ecouter("relecture-document-fin", surFinDocument);
+      await App.ecouter("relecture-document-echec", surEchecDocument);
       await App.ecouter("relecture-fin", surFin);
-      await App.ecouter("relecture-erreur", (m) => App.avertir("Erreur pendant la relecture", String(m)));
     } catch { /* hors Tauri */ }
   }
 

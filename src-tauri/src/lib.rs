@@ -9,7 +9,7 @@ mod claude;
 mod moteur;
 mod reglages;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -23,10 +23,8 @@ use moteur::Moteur;
 
 const LIGNES_APERCU: usize = 200;
 const OCTETS_APERCU: usize = 256 * 1024;
-/// Pages rendues en image pour la relecture (au-delà, Claude ne dispose que du texte).
-const PAGES_REFERENCE: u32 = 20;
-/// Fichiers relus par lancement de Claude Code (au-delà, le dossier est relu en plusieurs fois).
-const FICHIERS_PAR_RELECTURE: usize = 8;
+/// Pages relues par lancement de Claude Code : au-delà, le risque d'oubli augmente.
+const PAGES_PAR_PARTIE: usize = 10;
 
 /// État partagé : une seule opération à la fois, le programme en cours, la liste des .md autorisés.
 #[derive(Default)]
@@ -257,6 +255,16 @@ fn politique() -> &'static str {
 }
 
 #[cfg(test)]
+mod tests_controle {
+    #[test]
+    fn ecarts_en_phrases() {
+        let c = serde_json::json!({ "ecarts": [{ "page": 3, "message": "Nombres absents : 12" }, { "page": null, "message": "Images" }] });
+        assert_eq!(super::phrases_ecarts(&c), vec!["Page 3 : Nombres absents : 12", "Images"]);
+        assert_eq!(super::controle_impossible("x")["statut"], "a_verifier");
+    }
+}
+
+#[cfg(test)]
 mod tests_politique {
     #[test]
     fn politique_identique_au_fichier() {
@@ -273,8 +281,24 @@ async fn claude_etat() -> claude::EtatClaude {
     tauri::async_runtime::spawn_blocking(claude::etat).await.unwrap_or(claude::EtatClaude {
         present: false,
         version: None,
+        connecte: false,
         git_present: false,
     })
+}
+
+/// Ouvre la fenêtre de connexion de Claude Code, attend sa fermeture, puis renvoie le nouvel état.
+#[tauri::command]
+async fn reconnecter_claude() -> Result<claude::EtatClaude, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = std::env::var_os("PATH");
+        let profil = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        let executable = claude::trouver_claude(path.as_deref(), profil.as_deref())
+            .ok_or("Claude Code n'est pas installé sur ce poste.")?;
+        claude::commande_connexion(&executable).status().map_err(|e| format!("Lancement impossible : {e}"))?;
+        Ok(claude::etat())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Dossier temporaire propre à une relecture (supprimé à la fin de celle-ci).
@@ -286,82 +310,103 @@ fn dossier_temporaire() -> PathBuf {
     std::env::temp_dir().join(format!("convertisseur-markdown-relecture-{}-{nanos}", std::process::id()))
 }
 
-/// Relecture d'un groupe de .md : copies de travail et original préparés dans `temporaire`, Claude Code
-/// lancé en mode restreint dans ce dossier, puis recopie des seuls .md modifiés si tout s'est bien passé.
-/// Renvoie les .md réellement mis à jour, ou un message d'erreur.
-fn relire_groupe(app: &AppHandle, etat: &Etat, m: &Moteur, executable: &Path, groupe: &[PathBuf], temporaire: &Path)
-    -> Result<Vec<PathBuf>, String> {
-    let travail = temporaire.join("travail");
-    let original = temporaire.join("original");
-    std::fs::create_dir_all(&travail).map_err(|e| format!("Dossier temporaire : {e}"))?;
-    // 1. copies de travail
-    let mut copies: Vec<(PathBuf, PathBuf, Vec<u8>)> = Vec::new(); // (copie, .md d'origine, contenu copié)
-    for (i, md) in groupe.iter().enumerate() {
-        let copie = travail.join(claude::nom_travail(i + 1, md));
-        let contenu = std::fs::read(md).map_err(|e| format!("Lecture de {} : {e}", md.display()))?;
-        std::fs::write(&copie, &contenu).map_err(|e| format!("Copie de {} : {e}", md.display()))?;
-        copies.push((copie, md.clone(), contenu));
-    }
-    // 2. original préparé (processus arrêtable)
-    let sources: Vec<(PathBuf, PathBuf)> = groupe.iter().filter_map(|md| chemins::source_de(md).map(|s| (md.clone(), s))).collect();
-    let mut infos: HashMap<String, serde_json::Value> = HashMap::new();
-    if !sources.is_empty() {
-        let liste: Vec<PathBuf> = sources.iter().map(|(_, s)| s.clone()).collect();
-        let sortie = executer(app, etat, m.commande_reference(&liste, &original, PAGES_REFERENCE), None)?;
-        for ligne in &sortie.lignes {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(ligne) {
-                if let Some(s) = v["source"].as_str() {
-                    infos.insert(cle(Path::new(s)), v);
-                }
-            }
-        }
-    }
-    if etat.annule.load(Ordering::SeqCst) {
-        return Err("Relecture arrêtée.".into());
-    }
-    // 3. consigne dans un fichier (la ligne de commande reste courte)
-    let references: Vec<claude::Reference> = copies
-        .iter()
-        .map(|(copie, md, _)| {
-            let info = chemins::source_de(md).and_then(|s| infos.get(&cle(&s)));
-            claude::Reference {
-                md: copie.clone(),
-                texte: info.and_then(|v| v["texte"].as_str()).map(PathBuf::from),
-                images: info
-                    .and_then(|v| v["images"].as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str()).map(PathBuf::from).collect())
-                    .unwrap_or_default(),
-            }
-        })
-        .collect();
-    std::fs::write(temporaire.join("CONSIGNE.md"), claude::consigne_fichier(&references))
-        .map_err(|e| format!("Écriture de la consigne : {e}"))?;
-    // 4. Claude Code en mode restreint, dans le dossier temporaire
-    let sortie = executer(app, etat, claude::commande_relire(executable, temporaire), Some("relecture"))?;
-    if etat.annule.load(Ordering::SeqCst) {
-        return Err("Relecture arrêtée.".into());
-    }
-    if !sortie.succes {
-        let detail = sortie.erreurs.trim();
-        return Err(if detail.is_empty() { "Claude Code s'est arrêté sur une erreur.".into() }
-                   else { format!("Claude Code s'est arrêté sur une erreur : {detail}") });
-    }
-    // 5. recopie des seuls .md modifiés ; un fichier modifié entre-temps n'est jamais écrasé
-    let mut modifies = Vec::new();
-    for (copie, md, contenu) in &copies {
-        match claude::recopier_si_modifie(copie, md, contenu) {
-            Ok(true) => modifies.push(md.clone()),
-            Ok(false) => {}
-            Err(e) => { let _ = app.emit("relecture-erreur", e); }
-        }
-    }
-    Ok(modifies)
+/// Contrôle automatique d'un .md relu. Un contrôle qui n'a pas pu se faire donne toujours « à vérifier ».
+fn controler(app: &AppHandle, etat: &Etat, m: &Moteur, source: &Path, md: &Path, pages: Option<(u32, u32)>)
+    -> Result<serde_json::Value, String> {
+    let sortie = executer(app, etat, m.commande_controler(source, md, pages), None)?;
+    Ok(sortie.lignes.iter().rev()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|v| v["statut"].is_string())
+        .unwrap_or_else(|| controle_impossible(&format!("le contrôle s'est arrêté. {}", sortie.erreurs.trim()))))
 }
 
-/// Relecture par Claude Code des .md cochés, dans un fil séparé.
-/// Événements : « relecture-dossier-debut » { fichiers } (dans l'ordre des copies 001-, 002-…),
-/// « relecture » (lignes stream-json), « relecture-dossier-fin » { fichiers },
-/// « relecture-dossier-echec » { fichiers, message }, « relecture-fin » { annulee }.
+fn controle_impossible(raison: &str) -> serde_json::Value {
+    serde_json::json!({ "statut": "a_verifier", "ecarts": [], "erreur": raison.trim() })
+}
+
+/// Écarts d'un contrôle, en phrases pour la consigne de la seconde relecture.
+fn phrases_ecarts(controle: &serde_json::Value) -> Vec<String> {
+    controle["ecarts"].as_array().into_iter().flatten().filter_map(|e| {
+        let message = e["message"].as_str()?;
+        Some(match e["page"].as_u64() { Some(p) => format!("Page {p} : {message}"), None => message.to_string() })
+    }).collect()
+}
+
+/// Relecture d'un .md : original préparé dans `temporaire`, .md découpé par groupes de pages, deux relectures
+/// indépendantes de chaque partie en mode restreint, contrôle automatique de l'ensemble, puis recopie.
+/// En cas d'erreur, le .md d'origine n'est pas modifié. Renvoie (modifié, résultat du contrôle).
+fn relire_document(app: &AppHandle, etat: &Etat, m: &Moteur, executable: &Path, md: &Path, temporaire: &Path)
+    -> Result<(bool, serde_json::Value), String> {
+    let travail = temporaire.join("travail");
+    std::fs::create_dir_all(&travail).map_err(|e| format!("Dossier temporaire : {e}"))?;
+    let contenu = std::fs::read(md).map_err(|e| format!("Lecture de {} : {e}", md.display()))?;
+    let texte = std::str::from_utf8(&contenu).map_err(|_| format!("{} n'est pas un texte UTF-8", md.display()))?;
+    let arret = || if etat.annule.load(Ordering::SeqCst) { Err("Relecture arrêtée.".to_string()) } else { Ok(()) };
+
+    // 1. original préparé : texte et images de toutes les pages
+    let source = chemins::source_de(md);
+    let mut info = serde_json::Value::Null;
+    if let Some(s) = &source {
+        let sortie = executer(app, etat, m.commande_reference(s, &temporaire.join("original")), None)?;
+        arret()?;
+        info = sortie.lignes.iter().rev().find_map(|l| serde_json::from_str(l).ok()).unwrap_or_default();
+    }
+    let pages: Vec<claude::Page> = serde_json::from_value(info["pages"].clone()).unwrap_or_default();
+    let texte_entier = info["texte"].as_str().map(PathBuf::from);
+    let source = source.filter(|_| texte_entier.is_some());
+
+    // 2. deux relectures de chaque partie ; la seconde reçoit les écarts relevés après la première
+    let parties = claude::decouper(texte, pages.len() as u32, PAGES_PAR_PARTIE);
+    let mut relues = Vec::new();
+    for (i, partie) in parties.iter().enumerate() {
+        let copie = travail.join(format!("partie-{:03}.md", i + 1));
+        std::fs::write(&copie, &partie.texte).map_err(|e| format!("Copie de {} : {e}", md.display()))?;
+        let pages_partie: Vec<claude::Page> = pages.iter()
+            .filter(|p| partie.pages.is_some_and(|(debut, fin)| (debut..=fin).contains(&p.numero))).cloned().collect();
+        let original = match &texte_entier {
+            _ if !pages_partie.is_empty() => claude::Original::Pages(&pages_partie),
+            Some(t) => claude::Original::Texte(t),
+            None => claude::Original::Absent,
+        };
+        for passe in 1..=2 {
+            let ecarts = match &source {
+                Some(s) if passe == 2 => phrases_ecarts(&controler(app, etat, m, s, &copie, partie.pages)?),
+                _ => Vec::new(),
+            };
+            arret()?;
+            let _ = app.emit("relecture-etape", serde_json::json!({
+                "fichier": md, "passe": passe, "pages": partie.pages, "etape": 2 * i + passe, "total": 2 * parties.len() }));
+            std::fs::write(temporaire.join("CONSIGNE.md"),
+                           claude::consigne_fichier(&copie, &original, (passe == 2).then_some(ecarts.as_slice())))
+                .map_err(|e| format!("Écriture de la consigne : {e}"))?;
+            let sortie = executer(app, etat, claude::commande_relire(executable, temporaire), Some("relecture"))?;
+            arret()?;
+            if !sortie.succes {
+                return Err(claude::message_echec(&sortie.lignes, &sortie.erreurs));
+            }
+        }
+        let relue = std::fs::read_to_string(&copie).map_err(|e| format!("Lecture de la copie relue : {e}"))?;
+        if relue.trim().is_empty() && !partie.texte.trim().is_empty() {
+            return Err("La relecture a rendu un fichier vide : le .md n'a pas été modifié.".into());
+        }
+        relues.push(relue);
+    }
+
+    // 3. contrôle de l'ensemble, puis recopie ; un .md modifié entre-temps n'est jamais écrasé
+    let relu = temporaire.join("relu.md");
+    std::fs::write(&relu, claude::assembler(&relues)).map_err(|e| format!("Assemblage du .md relu : {e}"))?;
+    let controle = match &source {
+        Some(s) => controler(app, etat, m, s, &relu, None)?,
+        None => controle_impossible("original introuvable ou illisible, aucune comparaison possible"),
+    };
+    arret()?;
+    Ok((claude::recopier_si_modifie(&relu, md, &contenu)?, controle))
+}
+
+/// Relecture par Claude Code des .md cochés, un par un, dans un fil séparé.
+/// Événements : « relecture-debut » { fichier }, « relecture-etape » { fichier, passe, pages, etape, total },
+/// « relecture » (lignes stream-json), « relecture-document-fin » { fichier, modifie, controle },
+/// « relecture-document-echec » { fichier, message }, « relecture-fin » { annulee }.
 #[tauri::command]
 fn relire(app: AppHandle, etat: State<Etat>, mds: Vec<String>) -> Result<(), String> {
     let fichiers: Vec<PathBuf> = mds
@@ -384,25 +429,20 @@ fn relire(app: AppHandle, etat: State<Etat>, mds: Vec<String>) -> Result<(), Str
     let app2 = app.clone();
     std::thread::spawn(move || {
         let etat = app2.state::<Etat>();
-        'dossiers: for (_dossier, groupe) in claude::grouper_par_dossier(&fichiers) {
-            for morceau in groupe.chunks(FICHIERS_PAR_RELECTURE) {
-                if etat.annule.load(Ordering::SeqCst) {
-                    break 'dossiers;
-                }
-                // annonce du groupe : la fenêtre sait quels fichiers correspondent aux copies 001-, 002-…
-                let _ = app2.emit("relecture-dossier-debut", serde_json::json!({ "fichiers": morceau }));
-                let temporaire = dossier_temporaire();
-                let resultat = relire_groupe(&app2, &etat, &m, &executable, morceau, &temporaire);
-                let _ = std::fs::remove_dir_all(&temporaire);
-                match resultat {
-                    Ok(modifies) => {
-                        let _ = app2.emit("relecture-dossier-fin", serde_json::json!({ "fichiers": morceau, "modifies": modifies }));
-                    }
-                    Err(message) => {
-                        let _ = app2.emit("relecture-dossier-echec", serde_json::json!({ "fichiers": morceau, "message": message }));
-                    }
-                }
+        for md in &fichiers {
+            if etat.annule.load(Ordering::SeqCst) {
+                break;
             }
+            let _ = app2.emit("relecture-debut", serde_json::json!({ "fichier": md }));
+            let temporaire = dossier_temporaire();
+            let resultat = relire_document(&app2, &etat, &m, &executable, md, &temporaire);
+            let _ = std::fs::remove_dir_all(&temporaire);
+            let _ = match resultat {
+                Ok((modifie, controle)) => app2.emit("relecture-document-fin",
+                    serde_json::json!({ "fichier": md, "modifie": modifie, "controle": controle })),
+                Err(message) => app2.emit("relecture-document-echec",
+                    serde_json::json!({ "fichier": md, "message": message })),
+            };
         }
         let annulee = etat.annule.load(Ordering::SeqCst);
         etat.occupe.store(false, Ordering::SeqCst);
@@ -479,6 +519,7 @@ pub fn run() {
             annuler,
             lire_debut_md,
             claude_etat,
+            reconnecter_claude,
             relire,
             ouvrir_md,
             montrer_dans_dossier,

@@ -20,7 +20,7 @@
   const LIBELLES = {
     ajoute: "Ajouté", en_attente: "En attente", en_cours: "En cours", correct: "Correct", a_revoir: "À revoir",
     existant: ".md existant", echec: "Échec", relecture_attente: "En attente", relecture: "Relecture…",
-    relecture_lu: "Lu par Claude", relecture_modifie: "Modifié par Claude", relu: "Relu par Claude",
+    controle: "Contrôlé", a_verifier: "À vérifier",
   };
 
   let courante = null;
@@ -79,6 +79,33 @@
     return s;
   }
 
+  /** Résultat du contrôle automatique, page par page ; il ne promet jamais que la relecture est parfaite. */
+  function sectionControle(c) {
+    const s = section("Contrôle automatique");
+    if (c.erreur) {
+      s.append(App.element("p", { classe: "erreur" }, `Contrôle impossible : ${c.erreur}`));
+      return s;
+    }
+    if (!c.ecarts.length) {
+      s.append(App.element("p", { classe: "discret" },
+        "Aucun écart détecté entre les nombres et les mots du .md et ceux de l'original. Une erreur de mise en page reste possible."));
+      return s;
+    }
+    s.append(App.element("p", { classe: "discret" },
+      "Comparez ces points à l'original : certains écarts sont normaux (faute corrigée, valeur lue dans une image)."));
+    const pages = new Map();
+    for (const e of c.ecarts) pages.set(e.page ?? null, [...(pages.get(e.page ?? null) || []), e.message]);
+    const ul = App.element("ul", { classe: "alertes-detail" });
+    for (const [page, messages] of pages) {
+      const li = App.element("li");
+      li.append(App.element("strong", {}, page ? `Page ${page}` : "Document"));
+      for (const m of messages) li.append(App.element("p", {}, m));
+      ul.append(li);
+    }
+    s.append(ul);
+    return s;
+  }
+
   function construire(l) {
     const panneau = $("detail");
     panneau.replaceChildren();
@@ -119,11 +146,12 @@
       }
       s.append(ul);
       panneau.append(s);
-    } else if (["correct", "existant", "relu"].includes(l.etat)) {
+    } else if (["correct", "existant", "controle", "a_verifier"].includes(l.etat)) {
       const s = section("Diagnostic");
       s.append(App.element("p", { classe: "discret" }, "Aucun défaut détecté automatiquement."));
       panneau.append(s);
     }
+    if (l.controle) panneau.append(sectionControle(l.controle));
     if (l.compteRendu) {
       const s = section("Compte rendu de Claude");
       s.append(App.element("div", { classe: "compte-rendu" }, l.compteRendu));

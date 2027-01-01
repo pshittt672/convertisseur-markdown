@@ -77,6 +77,58 @@ test("Claude Code absent : bouton d'aide à l'installation", async () => {
   assert.equal(b.disabled, false);
 });
 
+const ETAT = { present: true, version: "2.1", git_present: true };
+
+test("Claude Code déconnecté : bouton de reconnexion, puis relecture de nouveau possible", async () => {
+  let finir;
+  const { d, tauri } = await preparer({ claude_etat: { ...ETAT, connecte: false },
+    reconnecter_claude: () => new Promise((r) => { finir = r; }) });
+  const b = d.getElementById("btnRelire");
+  assert.equal(b.textContent, "Se reconnecter à Claude");
+  assert.equal(b.disabled, false);
+  b.click();
+  b.click();
+  await attendre(5);
+  assert.equal(b.textContent, "Connexion en cours…");
+  assert.equal(tauri.appels.filter((a) => a.cmd === "reconnecter_claude").length, 1, "une seule fenêtre de connexion");
+  finir({ ...ETAT, connecte: true });
+  await attendre(5);
+  assert.equal(b.textContent, "Faire relire par Claude");
+  assert.equal(b.disabled, false);
+  assert.ok(d.getElementById("notifications").textContent.includes("connecté"));
+});
+
+test("connexion abandonnée : le bouton de reconnexion reste proposé", async () => {
+  const { d } = await preparer({ claude_etat: { ...ETAT, connecte: false }, reconnecter_claude: { ...ETAT, connecte: false } });
+  d.getElementById("btnRelire").click();
+  await attendre(5);
+  assert.equal(d.getElementById("btnRelire").textContent, "Se reconnecter à Claude");
+  assert.ok(d.getElementById("notifications").textContent.includes("n'a pas abouti"));
+});
+
+test("connexion expirée depuis le démarrage : détectée avant d'envoyer quoi que ce soit", async () => {
+  let connecte = true;
+  const { d, tauri } = await preparer({ claude_etat: () => ({ ...ETAT, connecte }) });
+  connecte = false;
+  cliquerRelire(d);
+  await attendre(5);
+  assert.equal(d.querySelector("[role=dialog]"), null);
+  assert.equal(d.getElementById("btnRelire").textContent, "Se reconnecter à Claude");
+  assert.equal(tauri.appels.filter((a) => a.cmd === "relire").length, 0);
+});
+
+test("connexion expirée pendant la relecture : bouton de reconnexion à la fin", async () => {
+  let connecte = true;
+  const ctx = await preparer({ claude_etat: () => ({ ...ETAT, connecte }) });
+  await lancer(ctx);
+  connecte = false;
+  ctx.tauri.emettre("relecture-document-echec", { fichier: "C:\\Cours\\a.md", message: "Claude Code n'est plus connecté." });
+  ctx.tauri.emettre("relecture-fin", { annulee: false });
+  await attendre(5);
+  assert.equal(ctx.d.getElementById("btnRelire").textContent, "Se reconnecter à Claude");
+  assert.equal(ctx.d.getElementById("btnRelire").disabled, false);
+});
+
 async function lancer(ctx) {
   const { w, d } = ctx;
   cliquerRelire(d);
@@ -102,26 +154,77 @@ test("arrêt : les fichiers reprennent leur état précédent", async () => {
 test("échec de Claude : état précédent rétabli, erreur affichée, rien marqué « Relu »", async () => {
   const ctx = await preparer();
   await lancer(ctx);
-  ctx.tauri.emettre("relecture-dossier-echec", { fichiers: ["C:\\Cours\\a.md"], message: "Claude Code s'est arrêté sur une erreur : non connecté" });
+  ctx.tauri.emettre("relecture-document-echec", { fichier: "C:\\Cours\\a.md", message: "Claude Code s'est arrêté sur une erreur : non connecté" });
   await attendre(5);
   assert.equal(etatDe(ctx.d, "a.pdf"), "a_revoir");
   assert.ok(ctx.d.getElementById("notifications").textContent.includes("non connecté"));
   assert.equal(ctx.tauri.appels.filter((a) => a.cmd === "diagnostiquer").length, 0);
 });
 
-test("fin d'un dossier : compte rendu enregistré puis nouveau diagnostic", async () => {
+test("échec de tous les groupes : aucun message « Relecture terminée »", async () => {
   const ctx = await preparer();
   await lancer(ctx);
-  ctx.tauri.emettre("relecture", JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Je relis." }] } }));
-  ctx.tauri.emettre("relecture", JSON.stringify({ type: "result", subtype: "success", result: "a.md : titres ajoutés." }));
-  ctx.tauri.emettre("relecture-dossier-fin", { dossier: "C:\\Cours", fichiers: ["C:\\Cours\\a.md"] });
+  ctx.tauri.emettre("relecture-document-echec", { fichier: "C:\\Cours\\a.md", message: "Claude Code s'est arrêté sur une erreur." });
+  ctx.tauri.emettre("relecture-fin", { annulee: false });
+  await attendre(5);
+  assert.ok(!ctx.d.getElementById("notifications").textContent.includes("Relecture terminée"));
+  assert.equal(ctx.d.getElementById("btnArreter").hidden, true);
+});
+
+const finDocument = (controle) => ({ fichier: "C:\\Cours\\a.md", modifie: true, controle });
+const etapeDe = (passe, pages, etape) => ({ fichier: "C:\\Cours\\a.md", passe, pages, etape, total: 4 });
+const resultat = (texte) => JSON.stringify({ type: "result", subtype: "success", result: texte });
+
+test("document contrôlé : comptes rendus de chaque étape, nouveau diagnostic, aucun écart", async () => {
+  const ctx = await preparer();
+  await lancer(ctx);
+  ctx.tauri.emettre("relecture-debut", { fichier: "C:\\Cours\\a.md" });
+  ctx.tauri.emettre("relecture-etape", etapeDe(1, [1, 10], 1));
+  ctx.tauri.emettre("relecture", resultat("Titres ajoutés."));
+  ctx.tauri.emettre("relecture-etape", etapeDe(2, [1, 10], 2));
+  ctx.tauri.emettre("relecture", resultat("Rien à corriger."));
+  ctx.tauri.emettre("relecture-document-fin", finDocument({ statut: "controle", ecarts: [], erreur: null }));
   await attendre(20);
   const diag = ctx.tauri.appels.find((a) => a.cmd === "diagnostiquer");
   assert.deepEqual(brut(diag.args), { mds: ["C:\\Cours\\a.md"] });
-  assert.equal(etatDe(ctx.d, "a.pdf"), "relu");
+  assert.equal(etatDe(ctx.d, "a.pdf"), "controle");
   ctx.tauri.emettre("relecture-fin", { annulee: false });
   await attendre(5);
+  assert.ok(ctx.d.getElementById("notifications").textContent.includes("aucun écart détecté"));
   ctx.d.querySelector('#liste .ligne[data-nom="a.pdf"]').click();
   await attendre(10);
-  assert.ok(ctx.d.getElementById("detail").textContent.includes("a.md : titres ajoutés."));
+  const detail = ctx.d.getElementById("detail").textContent;
+  for (const attendu of ["Titres ajoutés.", "Rien à corriger.", "Pages 1 à 10 · seconde relecture", "Aucun écart détecté", "reste possible"]) {
+    assert.ok(detail.includes(attendu), attendu);
+  }
+});
+
+test("document à vérifier : écarts affichés page par page, jamais présenté comme contrôlé", async () => {
+  const ctx = await preparer();
+  await lancer(ctx);
+  ctx.tauri.emettre("relecture-document-fin", finDocument({ statut: "a_verifier", erreur: null, ecarts: [
+    { page: 3, type: "nombre_manquant", message: "Nombres absents du .md : 559" },
+    { page: 3, type: "image", message: "Valeurs d'une image à vérifier" },
+    { page: 21, type: "mot_corrige", message: "aigue → aiguë" }] }));
+  ctx.tauri.emettre("relecture-fin", { annulee: false });
+  await attendre(20);
+  assert.equal(etatDe(ctx.d, "a.pdf"), "a_verifier");
+  const ligne = ctx.d.querySelector('#liste .ligne[data-nom="a.pdf"]');
+  assert.ok(ligne.textContent.includes("2 pages à vérifier"));
+  assert.equal(ctx.d.querySelector("[data-compte=a_revoir]").textContent, "1", "présent dans le filtre « À revoir »");
+  assert.ok(ctx.d.getElementById("notifications").textContent.includes("1 fichier(s) à vérifier"));
+  ligne.click();
+  await attendre(10);
+  const detail = ctx.d.getElementById("detail").textContent;
+  for (const attendu of ["Page 3", "559", "Page 21", "aigue → aiguë"]) assert.ok(detail.includes(attendu), attendu);
+});
+
+test("contrôle impossible ou absent : toujours « À vérifier »", async () => {
+  for (const controle of [undefined, { statut: "a_verifier", ecarts: [], erreur: "original illisible" }]) {
+    const ctx = await preparer();
+    await lancer(ctx);
+    ctx.tauri.emettre("relecture-document-fin", finDocument(controle));
+    await attendre(20);
+    assert.equal(etatDe(ctx.d, "a.pdf"), "a_verifier");
+  }
 });
